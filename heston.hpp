@@ -7,7 +7,11 @@
 #include <vector>
 
 struct Params {            // dx = (mu - v/2) dt + sqrt(v) dW1 ;  dv = kappa (theta - v) dt + xi sqrt(v) dW2 ; corr = rho
-    double mu, kappa, theta, xi, rho;
+    double mu,     // drift of x
+           kappa,  // mean-reversion speed of v
+           theta,  // long-run variance
+           xi,     // vol-of-variance
+           rho;    // correlation of the two Brownian motions
 };
 
 using cd = std::complex<double>;
@@ -28,7 +32,7 @@ inline cd heston_cf(double u, double v0, double T, const Params& p) {
 // pdf and cdf of y = x_T - x_0 at a single point, midpoint rule on u = (k+1/2) du (avoids u = 0).
 struct PdfCdf { double pdf, cdf; };
 inline PdfCdf heston_pdf_cdf(double y, double v0, double T, const Params& p, double du = 0.25, int nu = 40000) {
-    double sp = 0.0, sc = 0.0;
+    double sp = 0.0, sc = 0.0;  // sp: pdf integrand sum, sc: cdf integrand sum
     for (int k = 0; k < nu; ++k) {
         const double u = (k + 0.5) * du;
         const cd f = heston_cf(u, v0, T, p) * std::exp(cd(0.0, -u * y));
@@ -41,7 +45,7 @@ inline PdfCdf heston_pdf_cdf(double y, double v0, double T, const Params& p, dou
 
 // xoshiro256++ generator (fast, no allocation) + Box-Muller pairs
 struct Rng {
-    uint64_t s[4];
+    uint64_t s[4];  // 256-bit state
     static uint64_t rotl(uint64_t x, int k) { return (x << k) | (x >> (64 - k)); }
     explicit Rng(uint64_t seed) {
         for (int i = 0; i < 4; ++i) {  // splitmix64
@@ -54,7 +58,8 @@ struct Rng {
         s[2] ^= s[0]; s[3] ^= s[1]; s[1] ^= s[2]; s[0] ^= s[3]; s[2] ^= t; s[3] = rotl(s[3], 45);
         return r;
     }
-    double uni() { return ((next() >> 11) + 0.5) * (1.0 / 9007199254740992.0); }
+    double uni() { return ((next() >> 11) + 0.5) * (1.0 / 9007199254740992.0); }  // uniform on (0, 1)
+    // one Box-Muller pair of independent standard normals
     void normal2(double& a, double& b) { const double r = std::sqrt(-2.0 * std::log(uni())), t = 2.0 * M_PI * uni(); a = r * std::cos(t); b = r * std::sin(t); }
 };
 
@@ -66,6 +71,7 @@ inline void heston_mc(const Params& p, double v0, double T, int steps, int npath
         double x = 0.0, v = v0;
         for (int s = 0; s < steps; ++s) {
             double z1, z2; rng.normal2(z1, z2);
+            // correlate the shocks; full truncation keeps v non-negative
             const double w1 = z1, w2 = p.rho * z1 + rho2 * z2, vp = v > 0 ? v : 0.0, sv = std::sqrt(vp);
             x += (p.mu - 0.5 * vp) * dt + sv * sdt * w1;
             v += p.kappa * (p.theta - vp) * dt + p.xi * sv * sdt * w2;
