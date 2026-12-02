@@ -21,6 +21,7 @@ public:
         for (int j = 0; j < ns; ++j) sc_[j] = (j + 0.5) * ds;
         dtmax_ = 0.3 / (smax * smax / (dx * dx) + 0.25 * p.xi * p.xi / (ds * ds));
     }
+    // grid coordinates and sizes
     double x_of(int i) const { return (i - ix0_) * dx; }
     double s_of(int j) const { return sc_[j]; }
     double v_of(int j) const { return sc_[j] * sc_[j]; }
@@ -87,14 +88,17 @@ public:
         }
     }
 
+    // integrate to time T in one call; returns the number of steps taken
     int run(double T) { const int n = steps_for(T); const double dt = T / n; for (int k = 0; k < n; ++k) step(dt); return n; }
 
+    // diagnostics: total probability mass, most negative cell value, marginals
     double mass() const { double s = 0; for (double a : p_) s += a; return s * dx * ds; }
     double min_value() const { return *std::min_element(p_.begin(), p_.end()); }
     void x_marginal(std::vector<double>& out) const { out.assign(nx, 0.0); for (int j = 0; j < ns; ++j) for (int i = 0; i < nx; ++i) out[i] += p_[size_t(j) * nx + i] * ds; }
     void s_marginal(std::vector<double>& out) const { out.assign(ns, 0.0); for (int j = 0; j < ns; ++j) { double s = 0; for (int i = 0; i < nx; ++i) s += p_[size_t(j) * nx + i]; out[j] = s * dx; } }
 
 private:
-    Params P; int nx, ns; double dx, ds, dtmax_;
-    std::vector<double> p_, q1_, q2_, fx_, fs_, sc_; int ix0_;
+    Params P; int nx, ns; double dx, ds, dtmax_;              // model, grid shape, stable step size
+    std::vector<double> p_, q1_, q2_, fx_, fs_, sc_;          // density, work buffers, fluxes, s coordinates
+    int ix0_;                                                 // index of x = 0
 };
