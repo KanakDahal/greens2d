@@ -15,6 +15,7 @@ static const double DT = 1.0 / 252.0;
 
 struct Data { std::vector<std::string> date; std::vector<double> x, vix2; };   // x = ln SPX, vix2 = (VIX/100)^2
 
+// read date,SPX,VIX rows; store log price and squared VIX fraction
 static Data load(const char* path) {
     Data d; std::ifstream f(path); std::string line; std::getline(f, line);
     while (std::getline(f, line)) {
@@ -58,16 +59,18 @@ static Calib calibrate(const Data& d, size_t a, size_t b, size_t h = 1) {
     return C;
 }
 
+// interpolated quantile of a gridded pdf
 static double quant(const std::vector<double>& pdf, double dx, double x0, double q) {   // from gridded pdf
     double c = 0; for (size_t i = 0; i < pdf.size(); ++i) { double nc = c + pdf[i] * dx; if (nc >= q) return x0 + i * dx - dx * (nc - q) / (pdf[i] * dx + 1e-300); c = nc; } return x0 + (pdf.size() - 1) * dx;
 }
+// mean, std, skewness, excess kurtosis of a gridded pdf
 static void moments(const std::vector<double>& pdf, double dx, double x0, double out[4]) {
     double m0 = 0, m1 = 0; for (size_t i = 0; i < pdf.size(); ++i) { m0 += pdf[i] * dx; m1 += pdf[i] * dx * (x0 + i * dx); }
     m1 /= m0; double m2 = 0, m3 = 0, m4 = 0; for (size_t i = 0; i < pdf.size(); ++i) { double y = x0 + i * dx - m1, w = pdf[i] * dx / m0; m2 += w * y * y; m3 += w * y * y * y; m4 += w * y * y * y * y; }
     out[0] = m1; out[1] = std::sqrt(m2); out[2] = m3 / std::pow(m2, 1.5); out[3] = m4 / (m2 * m2) - 3;
 }
 
-struct Case { std::string tag; double v0; double T; };
+struct Case { std::string tag; double v0; double T; };   // one Green's-function run: label, starting variance, horizon
 
 int main(int argc, char** argv) {
     setvbuf(stdout, nullptr, _IOLBF, 0);
